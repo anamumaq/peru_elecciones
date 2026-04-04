@@ -10,7 +10,15 @@ print("Loading data...")
 df = pd.read_csv("Resultados_2da_vuelta_Version_PCM.csv", sep=';', encoding='latin1', index_col=False)
 
 # RELLENAR NA POR 0
-numeric_cols = ['N_ELEC_HABIL', 'VOTOS_P1', 'VOTOS_P2']
+numeric_cols = [
+    'N_ELEC_HABIL',
+    'VOTOS_P1',
+    'VOTOS_P2',
+    'VOTOS_VB',
+    'VOTOS_VN',
+    'VOTOS_VI',
+    'N_CVAS'
+]
 for col in numeric_cols:
     df[col] = pd.to_numeric(df[col], errors='coerce')
 df[numeric_cols] = df[numeric_cols].fillna(0)
@@ -21,25 +29,39 @@ df = df.query('DEPARTAMENTO not in ["AFRICA","AMERICA","ASIA","EUROPA","OCEANIA"
 
 # Agregar votos por departamento
 df_dpto = (df
-    .groupby('DEPARTAMENTO').agg({
+    .query('MESA_DE_VOTACION != "ANULADA"')
+    .query('DEPARTAMENTO not in ["AFRICA","AMERICA","ASIA","EUROPA","OCEANIA"]')
+    .groupby('DEPARTAMENTO')
+    .agg({
+        'N_ELEC_HABIL': 'sum',
         'VOTOS_P1': 'sum',
         'VOTOS_P2': 'sum',
-        'N_ELEC_HABIL': 'sum'})
+        'N_CVAS': 'sum',
+        })
     .reset_index()
     .assign(
-        diferencia_pct=lambda x: ((x['VOTOS_P1'] - x['VOTOS_P2']) / (x['VOTOS_P1'] + x['VOTOS_P2']) * 100).fillna(0),
-        participacion_pct=lambda x: (x['VOTOS_P1'] + x['VOTOS_P2']) / x['N_ELEC_HABIL'] * 100,
-        ganador=lambda x: np.where(x['VOTOS_P1'] > x['VOTOS_P2'], 'P1', 
-                                  np.where(x['VOTOS_P2'] > x['VOTOS_P1'], 'P2', 'EMPATE'))
+        prct_votos_1=lambda x: (x['VOTOS_P1'] / x['N_CVAS'] * 100),
+        prct_votos_2=lambda x: (x['VOTOS_P2'] / x['N_CVAS'] * 100))
+    .assign(
+        ganador=lambda x: np.where(x['prct_votos_1'] > x['prct_votos_2'], 'P1', 
+                                   np.where(x['prct_votos_2'] > x['prct_votos_1'], 'P2', 'EMPATE')),
+        diff_prct_1=lambda x: x['prct_votos_1'] - x['prct_votos_2'],
+        diff_prct_2=lambda x: x['prct_votos_2'] - x['prct_votos_1'],
+        log_ELEC_HABIL=lambda x: np.log10(x['N_ELEC_HABIL'])
     )
 )
 
 # Agregar votos por provincia
 df_provincia = (df
-    .groupby('PROVINCIA').agg({
+    .query('MESA_DE_VOTACION != "ANULADA"')
+    .query('DEPARTAMENTO not in ["AFRICA","AMERICA","ASIA","EUROPA","OCEANIA"]')
+    .groupby('PROVINCIA')
+    .agg({
+        'N_ELEC_HABIL': 'sum',
         'VOTOS_P1': 'sum',
         'VOTOS_P2': 'sum',
-        'N_ELEC_HABIL': 'sum'})
+        'N_CVAS': 'sum',
+        })
     .reset_index()
     .replace({'PROVINCIA': {
         'CA¿¿ETE':'CAÑETE',
@@ -49,10 +71,14 @@ df_provincia = (df
         'FERRE¿¿AFE':'FERREÑAFE',
         'ANTONIO RAIMONDI':'ANTONIO RAYMONDI'}})
     .assign(
-        diferencia_pct=lambda x: ((x['VOTOS_P1'] - x['VOTOS_P2']) / (x['VOTOS_P1'] + x['VOTOS_P2']) * 100).fillna(0),
-        participacion_pct=lambda x: (x['VOTOS_P1'] + x['VOTOS_P2']) / x['N_ELEC_HABIL'] * 100,
-        ganador=lambda x: np.where(x['VOTOS_P1'] > x['VOTOS_P2'], 'P1', 
-                                  np.where(x['VOTOS_P2'] > x['VOTOS_P1'], 'P2', 'EMPATE'))
+        prct_votos_1=lambda x: (x['VOTOS_P1'] / x['N_CVAS'] * 100),
+        prct_votos_2=lambda x: (x['VOTOS_P2'] / x['N_CVAS'] * 100))
+    .assign(
+        ganador=lambda x: np.where(x['prct_votos_1'] > x['prct_votos_2'], 'P1', 
+                                   np.where(x['prct_votos_2'] > x['prct_votos_1'], 'P2', 'EMPATE')),
+        diff_prct_1=lambda x: x['prct_votos_1'] - x['prct_votos_2'],
+        diff_prct_2=lambda x: x['prct_votos_2'] - x['prct_votos_1'],
+        log_ELEC_HABIL=lambda x: np.log10(x['N_ELEC_HABIL'])
     )
 )
 
@@ -66,17 +92,16 @@ gpprovincia = gpd.read_file("peru_provincial_simple.geojson")
 gpdpto_merged = gpdpto.merge(df_dpto, left_on='NOMBDEP', right_on='DEPARTAMENTO', how='left')
 gpprovincia_merged = gpprovincia.merge(df_provincia, left_on='NOMBPROV', right_on='PROVINCIA', how='left')
 
-# Fill NaN values for merged columns
-gpdpto_merged = gpdpto_merged.fillna({
-    'VOTOS_P1': 0, 'VOTOS_P2': 0, 'N_ELEC_HABIL': 0,
-    'diferencia_pct': 0, 'participacion_pct': 0, 'ganador': 'SIN DATOS'
-})
+# # Fill NaN values for merged columns
+# gpdpto_merged = gpdpto_merged.fillna({
+#     'VOTOS_P1': 0, 'VOTOS_P2': 0, 'N_ELEC_HABIL': 0,
+#     'diferencia_pct': 0, 'participacion_pct': 0, 'ganador': 'SIN DATOS'
+# })
 gpprovincia_merged = gpprovincia_merged.fillna({
     'VOTOS_P1': 0, 'VOTOS_P2': 0, 'N_ELEC_HABIL': 0,
     'diferencia_pct': 0, 'participacion_pct': 0, 'ganador': 'SIN DATOS'
 })
 
-print(gpprovincia_merged.columns)
 
 # Create custom data for tooltips
 # gpdpto_merged['tooltip'] = gpdpto_merged.apply(lambda row: 
@@ -95,9 +120,13 @@ print(gpprovincia_merged.columns)
 
 # Create subplot figure with 2 maps side by side
 fig = make_subplots(
-    rows=1, cols=2,
-    subplot_titles=('Mapa Departamental - Ganador por Votos', 'Mapa Provincial - Ganador por Votos'),
-    specs=[[{"type": "map"}, {"type": "map"}]]
+    rows=1, cols=3,
+    subplot_titles=(
+        'Mapa Departamental', 
+        'Mapa Provincial', 
+        'Correlación: Peso vs Diferencia'
+    ),
+    specs=[[{"type": "map"}, {"type": "map"}, {"type": "xy"}]]
 )
 
 # 1. Definimos el mapeo de categorías a números
@@ -113,23 +142,77 @@ custom_colorscale = [
 ]
 
 # --- BLOQUE DEPARTAMENTAL ---
-fig.add_trace(
-    go.Choroplethmap(
-        geojson=gpdpto_merged.__geo_interface__,
-        locations=gpdpto_merged['DEPARTAMENTO'],
-        featureidkey="properties.DEPARTAMENTO",
-        # Convertimos las etiquetas de texto a los números definidos arriba
-        z=gpdpto_merged['ganador'].map(ganador_to_num), 
-        colorscale=custom_colorscale,
-        zmin=0,
-        zmax=3,
-        marker_opacity=0.7,
-        marker_line_width=0.5,
-        showscale=False,
-        hoverinfo='location'
-    ),
-    row=1, col=1
-)
+# fig.add_trace(
+#     go.Choroplethmap(
+#         geojson=gpdpto_merged.__geo_interface__,
+#         locations=gpdpto_merged['DEPARTAMENTO'],
+#         featureidkey="properties.DEPARTAMENTO",
+#         # Convertimos las etiquetas de texto a los números definidos arriba
+#         z=gpdpto_merged['ganador'].map(ganador_to_num), 
+#         colorscale=custom_colorscale,
+#         zmin=0,
+#         zmax=3,
+#         marker_opacity=0.7,
+#         marker_line_width=0.5,
+#         showscale=False,
+#         hoverinfo='location'
+#     ),
+#     row=1, col=1
+# )
+
+# fig.add_trace(
+#     go.Choroplethmap(
+#         geojson=gpdpto_merged.__geo_interface__,
+#         locations=gpdpto_merged['DEPARTAMENTO'],
+#         featureidkey="properties.DEPARTAMENTO",
+#         # Ahora usamos la diferencia porcentual para la intensidad del color
+#         z=gpdpto_merged['diff_prct_1'], 
+        
+#         # 'Reds' es ideal para mapas de calor, pero puedes usar 'Viridis' o 'Hot'
+#         colorscale='Reds', 
+        
+#         # Ajusta estos valores según el rango de tu columna diff_prct_1
+#         zmin=gpdpto_merged['diff_prct_1'].min(),
+#         zmax=gpdpto_merged['diff_prct_1'].max(),
+        
+#         marker_opacity=0.8,
+#         marker_line_width=0.5,
+        
+#         # Activamos la escala para entender qué significa cada color
+#         showscale=True, 
+        
+#         # Mejoramos el hover para mostrar el porcentaje exacto
+#         hovertemplate="<b>%{location}</b><br>Diferencia: %{z:.2f}%<extra></extra>"
+#     ),
+#     row=1, col=2
+# )
+
+# fig.add_trace(
+#     go.Scatter(
+#         x=gpdpto_merged['diff_prct_1'],
+#         y=gpdpto_merged['log_ELEC_HABIL'],
+#         mode='markers',
+#         text=gpdpto_merged['DEPARTAMENTO'], # Nombre del depto al pasar el mouse
+#         marker=dict(
+#             size=12,
+#             color=gpdpto_merged['diff_prct_1'],
+#             colorscale='Reds', # Mismo estilo que tu heatmap para consistencia
+#             showscale=False,
+#             line=dict(width=1, color='Black'),
+#             opacity=0.7
+#         ),
+#         hovertemplate=(
+#             "<b>%{text}</b><br>" +
+#             "Electores: %{x:,.0f}<br>" +
+#             "Diferencia: %{y:.2f}%<extra></extra>"
+#         )
+#     ),
+#     row=1, col=3
+# )
+
+# # Configuración de los ejes para el gráfico de dispersión
+# fig.update_yaxes(title_text="Log Electores Hábiles", row=1, col=3)
+# fig.update_xaxes(title_text="Dif. Votos (%)", row=1, col=3)
 
 # --- BLOQUE PROVINCIAL ---
 fig.add_trace(
@@ -149,33 +232,68 @@ fig.add_trace(
     row=1, col=2
 )
 
-# Update layout
-fig.update_layout(
-    map=dict(
-        style="white-bg",
-        zoom=4.2,
-        center={"lat": -9.19, "lon": -75.02}
+# # Update layout
+fig.add_trace(
+    go.Choroplethmap(
+        geojson=gpprovincia_merged.__geo_interface__,
+        locations=gpprovincia_merged['NOMBPROV'],
+        featureidkey="properties.NOMBPROV",
+        # Ahora usamos la diferencia porcentual para la intensidad del color
+        z=gpprovincia_merged['diff_prct_1'], 
+        
+        # 'Reds' es ideal para mapas de calor, pero puedes usar 'Viridis' o 'Hot'
+        colorscale='Reds', 
+        
+        # Ajusta estos valores según el rango de tu columna diff_prct_1
+        zmin=gpprovincia_merged['diff_prct_1'].min(),
+        zmax=gpprovincia_merged['diff_prct_1'].max(),
+        
+        marker_opacity=0.8,
+        marker_line_width=0.5,
+        
+        # Activamos la escala para entender qué significa cada color
+        showscale=True, 
+        
+        # Mejoramos el hover para mostrar el porcentaje exacto
+        hovertemplate="<b>%{location}</b><br>Diferencia: %{z:.2f}%<extra></extra>"
     ),
-    # Configuración para el segundo mapa (col 2)
-    map2=dict(
-        style="white-bg",
-        zoom=4.2,
-        center={"lat": -9.19, "lon": -75.02}
-    ),
-    height=700,
-    width=1200,
-    margin={"r":0,"t":80,"l":0,"b":0},
-    title_text="Comparación de Resultados Electorales por Departamento y Provincia",
-    legend_title_text="Ganador",
-    legend=dict(
-        orientation="h",
-        yanchor="bottom",
-        y=1.02,
-        xanchor="right",
-        x=1,
-        bgcolor="rgba(255,255,255,0.8)"
-    )
+    row=1, col=2
 )
+
+fig.add_trace(
+    go.Scatter(
+        x=gpprovincia_merged['diff_prct_1'],
+        y=gpprovincia_merged['log_ELEC_HABIL'],
+        mode='markers',
+        text=gpprovincia_merged['NOMBPROV'], # Nombre del provincia al pasar el mouse
+        marker=dict(
+            size=12,
+            color=gpprovincia_merged['diff_prct_1'],
+            colorscale='Reds', # Mismo estilo que tu heatmap para consistencia
+            showscale=False,
+            line=dict(width=1, color='Black'),
+            opacity=0.7
+        ),
+        hovertemplate=(
+            "<b>%{text}</b><br>" +
+            "Electores: %{x:,.0f}<br>" +
+            "Diferencia: %{y:.2f}%<extra></extra>"
+        )
+    ),
+    row=1, col=3
+)
+
+
+fig.update_yaxes(title_text="Log Electores Hábiles", row=1, col=3)
+fig.update_xaxes(title_text="Dif. Votos (%)", row=1, col=3)
+
+# fig.update_layout(
+#     height=600, 
+#     showlegend=False,
+#     title_text="Análisis Electoral Integrado",
+#     # Configuración necesaria para que los mapas se vean bien
+#     map=dict(style="white-bg",  center={"lat": -9.19, "lon": -75.02}, zoom=4.2)
+# )
 
 # Save as HTML
 fig.write_html("mapa_plotly_comparacion.html")
