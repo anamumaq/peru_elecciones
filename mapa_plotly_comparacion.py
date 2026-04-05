@@ -5,8 +5,7 @@ from plotly.subplots import make_subplots
 import json
 import numpy as np
 
-# Load and process data
-print("Loading data...")
+# Carga y proceso
 df = pd.read_csv("Resultados_2da_vuelta_Version_PCM.csv", sep=';', encoding='latin1', index_col=False)
 
 # RELLENAR NA POR 0
@@ -22,10 +21,6 @@ numeric_cols = [
 for col in numeric_cols:
     df[col] = pd.to_numeric(df[col], errors='coerce')
 df[numeric_cols] = df[numeric_cols].fillna(0)
-
-# Filter out invalid rows
-df = df.query('MESA_DE_VOTACION != "ANULADA"')
-df = df.query('DEPARTAMENTO not in ["AFRICA","AMERICA","ASIA","EUROPA","OCEANIA"]')
 
 # Agregar votos por departamento
 df_dpto = (df
@@ -82,25 +77,27 @@ df_provincia = (df
     )
 )
 
+####################################
 # Load GeoJSON files
-print("Loading GeoJSON files...")
-#print(df_provincia.head())
+
 gpdpto = gpd.read_file("peru_departamental_simple.geojson")
 gpprovincia = gpd.read_file("peru_provincial_simple.geojson")
+#####################################
 
 # Merge data with GeoJSON
 gpdpto_merged = gpdpto.merge(df_dpto, left_on='NOMBDEP', right_on='DEPARTAMENTO', how='left')
 gpprovincia_merged = gpprovincia.merge(df_provincia, left_on='NOMBPROV', right_on='PROVINCIA', how='left')
 
+#######################################
 # # Fill NaN values for merged columns
 # gpdpto_merged = gpdpto_merged.fillna({
 #     'VOTOS_P1': 0, 'VOTOS_P2': 0, 'N_ELEC_HABIL': 0,
 #     'diferencia_pct': 0, 'participacion_pct': 0, 'ganador': 'SIN DATOS'
 # })
-gpprovincia_merged = gpprovincia_merged.fillna({
-    'VOTOS_P1': 0, 'VOTOS_P2': 0, 'N_ELEC_HABIL': 0,
-    'diferencia_pct': 0, 'participacion_pct': 0, 'ganador': 'SIN DATOS'
-})
+# gpprovincia_merged = gpprovincia_merged.fillna({
+#     'VOTOS_P1': 0, 'VOTOS_P2': 0, 'N_ELEC_HABIL': 0,
+#     'diferencia_pct': 0, 'participacion_pct': 0, 'ganador': 'SIN DATOS'
+# })
 
 
 # Create custom data for tooltips
@@ -118,104 +115,141 @@ gpprovincia_merged = gpprovincia_merged.fillna({
 #     f"Diferencia %: {row['diferencia_pct']:.2f}%<br>" +
 #     f"Participación: {row['participacion_pct']:.2f}%", axis=1)
 
-# Create subplot figure with 2 maps side by side
-fig = make_subplots(
-    rows=1, cols=3,
-    subplot_titles=(
-        'Mapa Departamental', 
-        'Mapa Provincial', 
-        'Correlación: Peso vs Diferencia'
-    ),
-    specs=[[{"type": "map"}, {"type": "map"}, {"type": "xy"}]]
-)
+# CREACION DE GRAFICOS
 
-# 1. Definimos el mapeo de categorías a números
+# Definimos el mapeo de categorías a números
 ganador_to_num = {'SIN DATOS': 0, 'EMPATE': 1, 'P1': 2, 'P2': 3}
-
 # 2. Creamos una escala de colores discreta personalizada
 # Los valores van de 0 a 1, por lo que dividimos el rango según nuestras categorías
 custom_colorscale = [
     [0.0, 'white'],     # 0: SIN DATOS
     [0.33, 'lightgray'], # 1: EMPATE
     [0.66, 'red'],       # 2: P1
-    [1.0, 'blue']        # 3: P2
+    [1.0, 'Orange']        # 3: P2
 ]
 
 # --- BLOQUE DEPARTAMENTAL ---
-# fig.add_trace(
-#     go.Choroplethmap(
-#         geojson=gpdpto_merged.__geo_interface__,
-#         locations=gpdpto_merged['DEPARTAMENTO'],
-#         featureidkey="properties.DEPARTAMENTO",
-#         # Convertimos las etiquetas de texto a los números definidos arriba
-#         z=gpdpto_merged['ganador'].map(ganador_to_num), 
-#         colorscale=custom_colorscale,
-#         zmin=0,
-#         zmax=3,
-#         marker_opacity=0.7,
-#         marker_line_width=0.5,
-#         showscale=False,
-#         hoverinfo='location'
-#     ),
-#     row=1, col=1
-# )
+fig_dpto = make_subplots(
+    rows=1, cols=3,
+    subplot_titles=(
+        'Puesto v1 vs puesto 2 por Departamento', 
+        'Difrencia porcentual por Departamento', 
+        'Correlación: Diferencia porcentual vs Electores Hábiles (log)'
+    ),
+    specs=[[{"type": "map"}, {"type": "map"}, {"type": "xy"}]]
+)
 
-# fig.add_trace(
-#     go.Choroplethmap(
-#         geojson=gpdpto_merged.__geo_interface__,
-#         locations=gpdpto_merged['DEPARTAMENTO'],
-#         featureidkey="properties.DEPARTAMENTO",
-#         # Ahora usamos la diferencia porcentual para la intensidad del color
-#         z=gpdpto_merged['diff_prct_1'], 
-        
-#         # 'Reds' es ideal para mapas de calor, pero puedes usar 'Viridis' o 'Hot'
-#         colorscale='Reds', 
-        
-#         # Ajusta estos valores según el rango de tu columna diff_prct_1
-#         zmin=gpdpto_merged['diff_prct_1'].min(),
-#         zmax=gpdpto_merged['diff_prct_1'].max(),
-        
-#         marker_opacity=0.8,
-#         marker_line_width=0.5,
-        
-#         # Activamos la escala para entender qué significa cada color
-#         showscale=True, 
-        
-#         # Mejoramos el hover para mostrar el porcentaje exacto
-#         hovertemplate="<b>%{location}</b><br>Diferencia: %{z:.2f}%<extra></extra>"
-#     ),
-#     row=1, col=2
-# )
+fig_dpto.add_trace(
+    go.Choroplethmap(
+        geojson=gpdpto_merged.__geo_interface__,
+        locations=gpdpto_merged['DEPARTAMENTO'],
+        featureidkey="properties.DEPARTAMENTO",
+        z=gpdpto_merged['ganador'].map(ganador_to_num), 
+        colorscale=custom_colorscale,
+        zmin=0,
+        zmax=3,
+        marker_opacity=0.8,
+        marker_line_width=0.2,
+        showscale=False,
+        hoverinfo='location'
+    ),
+    row=1, col=1
+)
 
-# fig.add_trace(
-#     go.Scatter(
-#         x=gpdpto_merged['diff_prct_1'],
-#         y=gpdpto_merged['log_ELEC_HABIL'],
-#         mode='markers',
-#         text=gpdpto_merged['DEPARTAMENTO'], # Nombre del depto al pasar el mouse
-#         marker=dict(
-#             size=12,
-#             color=gpdpto_merged['diff_prct_1'],
-#             colorscale='Reds', # Mismo estilo que tu heatmap para consistencia
-#             showscale=False,
-#             line=dict(width=1, color='Black'),
-#             opacity=0.7
-#         ),
-#         hovertemplate=(
-#             "<b>%{text}</b><br>" +
-#             "Electores: %{x:,.0f}<br>" +
-#             "Diferencia: %{y:.2f}%<extra></extra>"
-#         )
-#     ),
-#     row=1, col=3
-# )
+fig_dpto.add_trace(
+    go.Choroplethmap(
+        geojson=gpdpto_merged.__geo_interface__,
+        locations=gpdpto_merged['DEPARTAMENTO'],
+        featureidkey="properties.DEPARTAMENTO",
+        z=gpdpto_merged['diff_prct_1'], 
+        colorscale='Hot_r', 
+        zmin=gpdpto_merged['diff_prct_1'].min(),
+        zmax=gpdpto_merged['diff_prct_1'].max(), 
+        marker_opacity=0.8,
+        marker_line_width=0.2,
+        showscale=True,
+        hovertemplate="<b>%{location}</b><br>Diferencia: %{z:.2f}%<extra></extra>"
+    ),
+    row=1, col=2
+)
+
+fig_dpto.add_trace(
+    go.Scatter(
+        x=gpdpto_merged['diff_prct_1'],
+        y=gpdpto_merged['log_ELEC_HABIL'],
+        mode='markers',
+        text=gpdpto_merged['DEPARTAMENTO'], # Nombre del depto al pasar el mouse
+        marker=dict(
+            size=12,
+            color=gpdpto_merged['diff_prct_1'],
+            colorscale='Reds', # Mismo estilo que tu heatmap para consistencia
+            showscale=False,
+            line=dict(width=1, color='Black'),
+            opacity=0.7
+        ),
+        hovertemplate=(
+            "<b>%{text}</b><br>" +
+            "Electores: %{x:,.0f}<br>" +
+            "Diferencia: %{y:.2f}%<extra></extra>"
+        )
+    ),
+    row=1, col=3
+)
+
+m, b = np.polyfit(gpdpto_merged['diff_prct_1'], gpdpto_merged['log_ELEC_HABIL'], 1)
+
+# 3. Crear los puntos de la línea (inicio y fin)
+x_line = np.linspace(gpdpto_merged['diff_prct_1'].min(), gpdpto_merged['diff_prct_1'].max(), 100)
+y_line = m * x_line + b
+
+# 4. Agregar al gráfico
+fig_dpto.add_trace(
+    go.Scatter(
+        x=x_line, 
+        y=y_line, 
+        mode='lines', 
+        name='Tendencia',
+        line=dict(color='red', dash='dash') # Línea roja discontinua
+    ),
+    row=1, col=3
+)
+
+fig_dpto.update_layout(
+    height=600,
+    showlegend=False,
+    map=dict(style="white-bg", center={"lat": -9.19, "lon": -75.02}, zoom=4),
+    map2=dict(style="white-bg", center={"lat": -9.19, "lon": -75.02}, zoom=4),
+    xaxis3=dict(
+        title="Electores Hábiles (log)",
+        type="log", # Aplicamos escala logarítmica como dice tu título
+        gridcolor='lightgrey'
+    ),
+    yaxis3=dict(
+        title="Diferencia Porcentual",
+        gridcolor='lightgrey'
+    ),
+    margin=dict(l=20, r=20, t=50, b=20)
+)
 
 # # Configuración de los ejes para el gráfico de dispersión
-# fig.update_yaxes(title_text="Log Electores Hábiles", row=1, col=3)
-# fig.update_xaxes(title_text="Dif. Votos (%)", row=1, col=3)
+fig_dpto.update_yaxes(title_text="Log Electores Hábiles", row=1, col=3)
+fig_dpto.update_xaxes(title_text="Dif. Votos (%)", row=1, col=3)
 
+fig_dpto.show()
+
+# CREACION DE GRAFICOS
 # --- BLOQUE PROVINCIAL ---
-fig.add_trace(
+fig_prov = make_subplots(
+    rows=1, cols=3,
+    subplot_titles=(
+        'Puesto v1 vs puesto 2 por Provincia', 
+        'Difrencia porcentual por Provincia', 
+        'Correlación: Diferencia porcentual vs Electores Hábiles (log)'
+    ),
+    specs=[[{"type": "map"}, {"type": "map"}, {"type": "xy"}]]
+)
+
+fig_prov.add_trace(
     go.Choroplethmap(
         geojson=gpprovincia_merged.__geo_interface__,
         locations=gpprovincia_merged['NOMBPROV'],
@@ -225,42 +259,32 @@ fig.add_trace(
         zmin=0,
         zmax=3,
         marker_opacity=0.7,
-        marker_line_width=0.5,
+        marker_line_width=0.2,
         showscale=False,
         hoverinfo='location'
     ),
-    row=1, col=2
+    row=1, col=1
 )
 
 # # Update layout
-fig.add_trace(
+fig_prov.add_trace(
     go.Choroplethmap(
         geojson=gpprovincia_merged.__geo_interface__,
         locations=gpprovincia_merged['NOMBPROV'],
         featureidkey="properties.NOMBPROV",
-        # Ahora usamos la diferencia porcentual para la intensidad del color
         z=gpprovincia_merged['diff_prct_1'], 
-        
-        # 'Reds' es ideal para mapas de calor, pero puedes usar 'Viridis' o 'Hot'
-        colorscale='Reds', 
-        
-        # Ajusta estos valores según el rango de tu columna diff_prct_1
+        colorscale='Reds',
         zmin=gpprovincia_merged['diff_prct_1'].min(),
         zmax=gpprovincia_merged['diff_prct_1'].max(),
-        
         marker_opacity=0.8,
         marker_line_width=0.5,
-        
-        # Activamos la escala para entender qué significa cada color
         showscale=True, 
-        
-        # Mejoramos el hover para mostrar el porcentaje exacto
         hovertemplate="<b>%{location}</b><br>Diferencia: %{z:.2f}%<extra></extra>"
     ),
     row=1, col=2
 )
 
-fig.add_trace(
+fig_prov.add_trace(
     go.Scatter(
         x=gpprovincia_merged['diff_prct_1'],
         y=gpprovincia_merged['log_ELEC_HABIL'],
@@ -284,17 +308,24 @@ fig.add_trace(
 )
 
 
-fig.update_yaxes(title_text="Log Electores Hábiles", row=1, col=3)
-fig.update_xaxes(title_text="Dif. Votos (%)", row=1, col=3)
+fig_prov.update_yaxes(title_text="Log Electores Hábiles", row=1, col=3)
+fig_prov.update_xaxes(title_text="Dif. Votos (%)", row=1, col=3)
 
-# fig.update_layout(
-#     height=600, 
-#     showlegend=False,
-#     title_text="Análisis Electoral Integrado",
-#     # Configuración necesaria para que los mapas se vean bien
-#     map=dict(style="white-bg",  center={"lat": -9.19, "lon": -75.02}, zoom=4.2)
-# )
+fig_prov.update_layout(
+    height=600,
+    showlegend=False,
+    map=dict(style="white-bg", center={"lat": -9.19, "lon": -75.02}, zoom=4),
+    map2=dict(style="white-bg", center={"lat": -9.19, "lon": -75.02}, zoom=4),
+    xaxis3=dict(
+        title="Electores Hábiles (log)",
+        type="log", # Aplicamos escala logarítmica como dice tu título
+        gridcolor='lightgrey'
+    ),
+    yaxis3=dict(
+        title="Diferencia Porcentual",
+        gridcolor='lightgrey'
+    ),
+    margin=dict(l=20, r=20, t=50, b=20)
+)
 
-# Save as HTML
-fig.write_html("mapa_plotly_comparacion.html")
-print("Mapa Plotly guardado como 'mapa_plotly_comparacion.html'")
+fig_prov.show()
