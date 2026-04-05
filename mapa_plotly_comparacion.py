@@ -162,7 +162,7 @@ fig_dpto.add_trace(
         locations=gpdpto_merged['DEPARTAMENTO'],
         featureidkey="properties.DEPARTAMENTO",
         z=gpdpto_merged['diff_prct_1'], 
-        colorscale='Hot_r', 
+        colorscale='Reds', 
         zmin=gpdpto_merged['diff_prct_1'].min(),
         zmax=gpdpto_merged['diff_prct_1'].max(), 
         marker_opacity=0.8,
@@ -202,14 +202,15 @@ m, b = np.polyfit(gpdpto_merged['diff_prct_1'], gpdpto_merged['log_ELEC_HABIL'],
 x_line = np.linspace(gpdpto_merged['diff_prct_1'].min(), gpdpto_merged['diff_prct_1'].max(), 100)
 y_line = m * x_line + b
 
-# 4. Agregar al gráfico
+r_squared = (np.corrcoef(gpdpto_merged['diff_prct_1'], gpdpto_merged['log_ELEC_HABIL'])[0,1])**2
+
 fig_dpto.add_trace(
     go.Scatter(
         x=x_line, 
         y=y_line, 
         mode='lines', 
-        name='Tendencia',
-        line=dict(color='red', dash='dash') # Línea roja discontinua
+        name=f'Ajuste: y={m:.2f}x + {b:.2f} (R²={r_squared:.2f})',
+        line=dict(color='darkred', dash='dash', width=2)
     ),
     row=1, col=3
 )
@@ -219,6 +220,7 @@ fig_dpto.update_layout(
     showlegend=False,
     map=dict(style="white-bg", center={"lat": -9.19, "lon": -75.02}, zoom=4),
     map2=dict(style="white-bg", center={"lat": -9.19, "lon": -75.02}, zoom=4),
+    template='simple_white',
     xaxis3=dict(
         title="Electores Hábiles (log)",
         type="log", # Aplicamos escala logarítmica como dice tu título
@@ -286,7 +288,7 @@ fig_prov.add_trace(
 
 fig_prov.add_trace(
     go.Scatter(
-        x=gpprovincia_merged['diff_prct_1'],
+        x=gpprovincia_merged['prct_votos_1'],
         y=gpprovincia_merged['log_ELEC_HABIL'],
         mode='markers',
         text=gpprovincia_merged['NOMBPROV'], # Nombre del provincia al pasar el mouse
@@ -307,15 +309,34 @@ fig_prov.add_trace(
     row=1, col=3
 )
 
+m, b = np.polyfit(gpprovincia_merged['prct_votos_1'], gpprovincia_merged['log_ELEC_HABIL'], 1)
+
+# 3. Crear los puntos de la línea (inicio y fin)
+x_line = np.linspace(gpprovincia_merged['prct_votos_1'].min(), gpprovincia_merged['prct_votos_1'].max(), 100)
+y_line = m * x_line + b
+
+r_squared = (np.corrcoef(gpprovincia_merged['prct_votos_1'], gpprovincia_merged['log_ELEC_HABIL'])[0,1])**2
+
+fig_prov.add_trace(
+    go.Scatter(
+        x=x_line, 
+        y=y_line, 
+        mode='lines', 
+        name=f'Ajuste: y={m:.2f}x + {b:.2f} (R²={r_squared:.2f})',
+        line=dict(color='darkred', dash='dash', width=2)
+    ),
+    row=1, col=3
+)
 
 fig_prov.update_yaxes(title_text="Log Electores Hábiles", row=1, col=3)
-fig_prov.update_xaxes(title_text="Dif. Votos (%)", row=1, col=3)
+fig_prov.update_xaxes(title_text="Votos (%)", row=1, col=3)
 
 fig_prov.update_layout(
     height=600,
     showlegend=False,
     map=dict(style="white-bg", center={"lat": -9.19, "lon": -75.02}, zoom=4),
     map2=dict(style="white-bg", center={"lat": -9.19, "lon": -75.02}, zoom=4),
+    template='simple_white',
     xaxis3=dict(
         title="Electores Hábiles (log)",
         type="log", # Aplicamos escala logarítmica como dice tu título
